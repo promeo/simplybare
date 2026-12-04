@@ -1,0 +1,35 @@
+{
+  "private": true,
+  "name": "simplybare-example",
+  "version": "1.0.0",
+  "description": "Example Bare addon built with SimplyBare",
+  "exports": {
+    "./package": "./package.json",
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "binding.cc",
+    "binding.js",
+    "CMakeLists.txt",
+    "prebuilds"
+  ],
+  "addon": true,
+  "scripts": {
+    "format": "prettier --write .",
+    "lint": "prettier --check . && lunte",
+    "test": "brittle-bare test.js"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "bare-events": "^2.8.2"
+  },
+  "devDependencies": {
+    "brittle": "^3.4.0",
+    "cmake-bare": "^1.1.2",
+    "cmake-fetch": "^1.4.9",
+    "lunte": "^1.3.0",
+    "prettier": "^3.3.3",
+    "prettier-config-holepunch": "^2.0.0"
+  }
+}
