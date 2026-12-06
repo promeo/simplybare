@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Closing a handle that closes later — SimplyBare</title>
+<style>
+:root { --bg: #fbfaf7; --panel: #ffffff; --ink: #1f2328; --muted: #57606a; --line: #d8dee4;
+  --accent: #0a66c2; --before: #b42318; --after: #1a7f37; --mark-b: #fde7e4; --mark-a: #e3f5e8; --code-bg: #f6f8fa; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 -apple-system, "Segoe UI", Inter, Roboto, sans-serif; }
+header.site { border-bottom: 1px solid var(--line); background: var(--panel); }
+header.site .in, main { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+header.site .in { display: flex; gap: 16px; align-items: baseline; padding-top: 14px; padding-bottom: 14px; flex-wrap: wrap; }
+header.site a.home { font-weight: 700; color: var(--ink); text-decoration: none; font-size: 18px; }
+header.site nav a { color: var(--muted); margin-right: 14px; text-decoration: none; font-size: 15px; }
+header.site nav a:hover { color: var(--accent); }
+main { padding-top: 28px; padding-bottom: 64px; }
+h1 { font-size: 30px; line-height: 1.25; margin: 0 0 8px; }
+h2 { font-size: 22px; margin: 40px 0 10px; }
+h3 { font-size: 17px; margin: 22px 0 8px; }
+p.lede { font-size: 18px; color: var(--muted); margin: 0 0 22px; max-width: 820px; }
+a { color: var(--accent); }
+.proof { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 18px 0 8px; }
+.proof div { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.proof b { display: block; font-size: 26px; line-height: 1.2; }
+.proof span { color: var(--muted); font-size: 14px; }
+ul.problems { padding-left: 20px; max-width: 860px; }
+ul.problems li { margin: 4px 0; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.pair > .side { min-width: 0; }
+@media (max-width: 900px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+.side h3 { margin-top: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.side.before h3 span.tag { color: var(--before); }
+.side.after h3 span.tag { color: var(--after); }
+.side h3 small { color: var(--muted); font-weight: 400; font-size: 13px; }
+.code { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 0; overflow-x: auto;
+  font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ln { display: flex; white-space: pre; padding: 0 10px 0 0; min-width: max-content; }
+.ln .no { width: 42px; flex: none; text-align: right; padding-right: 12px; color: #8c959f; user-select: none; }
+.before .ln.mark { background: var(--mark-b); }
+.after .ln.mark { background: var(--mark-a); }
+.ln .note { margin-left: 18px; color: var(--muted); font-family: -apple-system, "Segoe UI", sans-serif; font-size: 12px; font-style: italic; }
+.gap { color: #8c959f; padding-left: 54px; }
+.code .c { color: #6e7781; } .code .k { color: #8250df; } .code .s { color: #0a3069; }
+.tablewrap { overflow-x: auto; max-width: 100%; }
+table.changes td, table.changes th { overflow-wrap: anywhere; }
+main { min-width: 0; }
+.figure { max-width: 100%; }
+table.changes { border-collapse: collapse; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+table.changes th, table.changes td { text-align: left; vertical-align: top; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 15px; }
+table.changes th { background: #f3f4f6; border-top: none; font-size: 14px; }
+.figure { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 10px 0 6px; overflow-x: auto; }
+.figure svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.caption { color: var(--muted); font-size: 14px; margin: 4px 0 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+.card h3 { margin: 0 0 6px; } .card p { margin: 0; color: var(--muted); font-size: 15px; }
+.card { display: block; transition: border-color .15s, box-shadow .15s; }
+a.card:hover { border-color: var(--accent); box-shadow: 0 2px 10px rgba(10, 102, 194, .12); }
+.card .go { margin-top: 12px; color: var(--accent); font-weight: 600; font-size: 15px; }
+.card .meta { margin-top: 10px; font-size: 13px; color: var(--muted); }
+.yours { background: #fff8e6; border: 1px solid #f0d58a; border-radius: 8px; padding: 10px 14px; max-width: 860px; }
+footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; padding: 18px 16px; max-width: 1180px; margin: 0 auto; }
+</style>
+</head>
+<body>
+<header class="site"><div class="in"><a class="home" href="index.html">SimplyBare</a><nav><a href="index.html">Overview</a><a href="loop-callbacks.html">Loop callbacks</a><a href="async-close.html">Async close</a></nav></div></header>
+<main>
+
+<h1>Closing a handle that closes later</h1>
+<p class="lede"><code>uv_close()</code> returns at once, but the handle is only free when libuv calls back on a later turn of
+the loop. Until then the memory holding the handle must stay, the environment may not finish tearing down, and JavaScript
+should hear about the close exactly once.</p>
+
+<h2>What has to be right</h2>
+<ul class="problems">
+<li>The handle lives inside the native object: that object must outlive the close callback, whatever the garbage collector does.</li>
+<li>Bare's teardown must wait for every close it starts, and no JS may run during it.</li>
+<li>The JS <code>onclose</code> fires once, after the close, and not during teardown.</li>
+<li>If construction fails before the handle is initialized, nothing must close it; if it fails after, it must be closed, without calling JS.</li>
+<li>Every reference the object holds is released when the close completes.</li>
+</ul>
+
+<h2>The mechanism</h2>
+<div class="figure"><svg viewBox="0 0 980 280" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,sans-serif" font-size="13">
+<defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker></defs>
+<g fill="#fff" stroke="#8c959f">
+<rect x="20" y="40" width="150" height="50" rx="25"/><rect x="230" y="40" width="150" height="50" rx="25"/>
+<rect x="440" y="40" width="150" height="50" rx="25"/><rect x="650" y="40" width="160" height="50" rx="25"/>
+<rect x="850" y="40" width="110" height="50" rx="25"/></g>
+<g text-anchor="middle" fill="#1f2328">
+<text x="95" y="62" font-weight="600">created</text><text x="95" y="78" fill="#57606a" font-size="12">handle not live</text>
+<text x="305" y="62" font-weight="600">armed</text><text x="305" y="78" fill="#57606a" font-size="12">uv_tty_init ok</text>
+<text x="515" y="62" font-weight="600">open</text><text x="515" y="78" fill="#57606a" font-size="12">handed to JS</text>
+<text x="730" y="62" font-weight="600">closing</text><text x="730" y="78" fill="#57606a" font-size="12">uv_close started</text>
+<text x="905" y="62" font-weight="600">freed</text><text x="905" y="78" fill="#57606a" font-size="12">last hold</text></g>
+<g stroke="#57606a" stroke-width="1.6" fill="none" marker-end="url(#ar2)">
+<path d="M170 65 H226"/><path d="M380 65 H436"/><path d="M590 65 H646"/><path d="M810 65 H846"/></g>
+<g font-size="12" fill="#57606a" text-anchor="middle">
+<text x="198" y="56">arm(env)</text><text x="408" y="56">external</text><text x="618" y="56">close()</text></g>
+<g font-size="12.5" fill="#1f2328">
+<text x="650" y="128" font-weight="600">When libuv's close callback runs</text>
+<text x="650" y="150">1. on_closed() → JS onclose, only if the</text>
+<text x="650" y="168">    resource reached JS and isn't exiting</text>
+<text x="650" y="190">2. release every reference slot</text>
+<text x="650" y="212">3. finish the deferred teardown</text>
+<text x="650" y="234">4. drop the hold taken at close()</text></g>
+<g font-size="12.5" fill="#1f2328">
+<text x="20" y="128" font-weight="600">Ways in to close()</text>
+<text x="20" y="150">• JS calls destroy()  →  close starts, onclose fires later</text>
+<text x="20" y="172">• Bare tears the environment down  →  marked exiting, close starts,</text>
+<text x="20" y="190">   teardown waits for it, no JS call</text>
+<text x="20" y="212">• the wrapper is collected  →  close starts (close_on_gc)</text>
+<text x="20" y="234">• init fails after arm  →  close starts, no JS call (never reached JS)</text>
+<text x="20" y="256">• init fails before arm  →  nothing to close: released at once</text></g>
+<path d="M95 40 C 95 2, 905 2, 905 40" stroke="#b42318" stroke-dasharray="5 4" fill="none" marker-end="url(#ar2)"/>
+<text x="500" y="30" text-anchor="middle" font-size="12" fill="#b42318">init fails before arm: released at once, no uv_close on a handle libuv never initialized</text>
+</svg></div>
+<p class="caption"><code>close()</code> takes a hold on the object and starts the close; libuv's callback completes it. Every
+way of closing ends in the same four steps.</p>
+
+<h2>Closing and the close callback</h2>
+<div class="pair">
+<div class="side before">
+<h3><span><span class="tag">Before:</span> <code>bare_tty_close</code>, <code>bare_tty__on_close</code>, teardown</span><small><a href="https://github.com/holepunchto/bare-tty/blob/5bffc635b86c137a2a2ac6ec2e297eb3e9bb8bc6/binding.c#L129-L181">binding.c</a> · 83 lines shown</small></h3>
+<div class="code"><div class="ln"><span class="no">393</span><code><span class="k">static</span> js_value_t *</code></div>
+<div class="ln"><span class="no">394</span><code>bare_tty_close(js_env_t *env, js_callback_info_t *info) {</code></div>
+<div class="ln"><span class="no">395</span><code>  <span class="k">int</span> err;</code></div>
+<div class="ln"><span class="no">396</span><code> </code></div>
+<div class="ln"><span class="no">397</span><code>  <span class="k">size_t</span> argc = 1;</code></div>
+<div class="ln"><span class="no">398</span><code>  js_value_t *argv[1];</code></div>
+<div class="ln"><span class="no">399</span><code> </code></div>
+<div class="ln"><span class="no">400</span><code>  err = js_get_callback_info(env, info, &amp;argc, argv, <span class="k">NULL</span>, <span class="k">NULL</span>);</code></div>
+<div class="ln"><span class="no">401</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">402</span><code> </code></div>
+<div class="ln"><span class="no">403</span><code>  assert(argc == 1);</code></div>
+<div class="ln"><span class="no">404</span><code> </code></div>
+<div class="ln"><span class="no">405</span><code>  bare_tty_t *tty;</code></div>
+<div class="ln"><span class="no">406</span><code>  err = js_get_arraybuffer_info(env, argv[0], (<span class="k">void</span> **) &amp;tty, <span class="k">NULL</span>);</code></div>
+<div class="ln"><span class="no">407</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">408</span><code> </code></div>
+<div class="ln mark"><span class="no">409</span><code>  <span class="k">if</span> (tty-&gt;closing) <span class="k">return</span> <span class="k">NULL</span>;</code><span class="note">closing flag</span></div>
+<div class="ln"><span class="no">410</span><code> </code></div>
+<div class="ln mark"><span class="no">411</span><code>  err = uv_tty_set_mode(&amp;tty-&gt;handle, UV_TTY_MODE_NORMAL);</code></div>
+<div class="ln"><span class="no">412</span><code> </code></div>
+<div class="ln"><span class="no">413</span><code>  <span class="c">// Resetting the mode won&#x27;t always work, in particular on Windows when we</span></code></div>
+<div class="ln"><span class="no">414</span><code>  <span class="c">// close an output stream.</span></code></div>
+<div class="ln"><span class="no">415</span><code>  (<span class="k">void</span>) err;</code></div>
+<div class="ln"><span class="no">416</span><code> </code></div>
+<div class="ln mark"><span class="no">417</span><code>  tty-&gt;closing = <span class="k">true</span>;</code></div>
+<div class="ln"><span class="no">418</span><code> </code></div>
+<div class="ln mark"><span class="no">419</span><code>  uv_close((uv_handle_t *) &amp;tty-&gt;handle, bare_tty__on_close);</code><span class="note">start the close</span></div>
+<div class="ln"><span class="no">420</span><code> </code></div>
+<div class="ln"><span class="no">421</span><code>  <span class="k">return</span> <span class="k">NULL</span>;</code></div>
+<div class="ln"><span class="no">422</span><code>}</code></div>
+<div class="gap">⋯</div>
+<div class="ln"><span class="no">129</span><code><span class="k">static</span> <span class="k">void</span></code></div>
+<div class="ln"><span class="no">130</span><code>bare_tty__on_close(uv_handle_t *handle) {</code></div>
+<div class="ln"><span class="no">131</span><code>  <span class="k">int</span> err;</code></div>
+<div class="ln"><span class="no">132</span><code> </code></div>
+<div class="ln"><span class="no">133</span><code>  bare_tty_t *tty = (bare_tty_t *) handle;</code></div>
+<div class="ln"><span class="no">134</span><code> </code></div>
+<div class="ln"><span class="no">135</span><code>  js_env_t *env = tty-&gt;env;</code></div>
+<div class="ln"><span class="no">136</span><code> </code></div>
+<div class="ln mark"><span class="no">137</span><code>  js_deferred_teardown_t *teardown = tty-&gt;teardown;</code></div>
+<div class="ln"><span class="no">138</span><code> </code></div>
+<div class="ln"><span class="no">139</span><code>  js_handle_scope_t *scope;</code></div>
+<div class="ln"><span class="no">140</span><code>  err = js_open_handle_scope(env, &amp;scope);</code></div>
+<div class="ln"><span class="no">141</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">142</span><code> </code></div>
+<div class="ln"><span class="no">143</span><code>  js_value_t *ctx;</code></div>
+<div class="ln"><span class="no">144</span><code>  err = js_get_reference_value(env, tty-&gt;ctx, &amp;ctx);</code></div>
+<div class="ln"><span class="no">145</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">146</span><code> </code></div>
+<div class="ln"><span class="no">147</span><code>  js_value_t *callback;</code></div>
+<div class="ln"><span class="no">148</span><code>  err = js_get_reference_value(env, tty-&gt;on_close, &amp;callback);</code></div>
+<div class="ln"><span class="no">149</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">150</span><code> </code></div>
+<div class="ln mark"><span class="no">151</span><code>  err = js_delete_reference(env, tty-&gt;on_write);</code><span class="note">release references</span></div>
+<div class="ln"><span class="no">152</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">153</span><code> </code></div>
+<div class="ln mark"><span class="no">154</span><code>  err = js_delete_reference(env, tty-&gt;on_read);</code></div>
+<div class="ln"><span class="no">155</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">156</span><code> </code></div>
+<div class="ln mark"><span class="no">157</span><code>  err = js_delete_reference(env, tty-&gt;on_close);</code></div>
+<div class="ln"><span class="no">158</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">159</span><code> </code></div>
+<div class="ln mark"><span class="no">160</span><code>  err = js_delete_reference(env, tty-&gt;ctx);</code></div>
+<div class="ln"><span class="no">161</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">162</span><code> </code></div>
+<div class="ln mark"><span class="no">163</span><code>  <span class="k">if</span> (!tty-&gt;exiting) js_call_function(env, ctx, callback, 0, <span class="k">NULL</span>, <span class="k">NULL</span>);</code><span class="note">onclose unless exiting</span></div>
+<div class="ln"><span class="no">164</span><code> </code></div>
+<div class="ln"><span class="no">165</span><code>  err = js_close_handle_scope(env, scope);</code></div>
+<div class="ln"><span class="no">166</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">167</span><code> </code></div>
+<div class="ln mark"><span class="no">168</span><code>  err = js_finish_deferred_teardown_callback(teardown);</code><span class="note">let teardown finish</span></div>
+<div class="ln"><span class="no">169</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">170</span><code>}</code></div>
+<div class="ln"><span class="no">171</span><code> </code></div>
+<div class="ln"><span class="no">172</span><code><span class="k">static</span> <span class="k">void</span></code></div>
+<div class="ln"><span class="no">173</span><code>bare_tty__on_teardown(js_deferred_teardown_t *handle, <span class="k">void</span> *data) {</code></div>
+<div class="ln"><span class="no">174</span><code>  bare_tty_t *tty = (bare_tty_t *) data;</code></div>
+<div class="ln"><span class="no">175</span><code> </code></div>
+<div class="ln mark"><span class="no">176</span><code>  tty-&gt;exiting = <span class="k">true</span>;</code><span class="note">exiting flag</span></div>
+<div class="ln"><span class="no">177</span><code> </code></div>
+<div class="ln mark"><span class="no">178</span><code>  <span class="k">if</span> (tty-&gt;closing) <span class="k">return</span>;</code></div>
+<div class="ln"><span class="no">179</span><code> </code></div>
+<div class="ln mark"><span class="no">180</span><code>  uv_close((uv_handle_t *) &amp;tty-&gt;handle, bare_tty__on_close);</code><span class="note">teardown starts its own close</span></div>
+<div class="ln"><span class="no">181</span><code>}</code></div></div>
+</div>
+<div class="side after">
+<h3><span><span class="tag">After:</span> the resource declares how it closes</span><small><a href="https://github.com/promeo/simplybare/blob/main/samples/bare-tty/binding.cc#L21-L58">binding.cc</a> · 21 lines shown</small></h3>
+<div class="code"><div class="ln"><span class="no">21</span><code><span class="k">struct</span> tty : sb::closable&lt;tty, uv_tty_t, sb::uv::invalidating_traits&gt; {</code></div>
+<div class="ln"><span class="no">22</span><code>  <span class="k">static</span> <span class="k">constexpr</span> <span class="k">const</span> <span class="k">char</span> *name = <span class="s">&quot;TTY&quot;</span>;</code></div>
+<div class="ln mark"><span class="no">23</span><code>  <span class="k">static</span> <span class="k">constexpr</span> sb::gc_policy on_gc = sb::close_on_gc;</code></div>
+<div class="ln mark"><span class="no">24</span><code>  <span class="k">static</span> <span class="k">constexpr</span> sb::teardown_policy teardown = sb::close_on_teardown;</code><span class="note">teardown waits for the close</span></div>
+<div class="gap">⋯</div>
+<div class="ln"><span class="no">42</span><code>  <span class="k">void</span></code></div>
+<div class="ln mark"><span class="no">43</span><code>  close_handle_async(sb::close_completion done) <span class="k">noexcept</span> {</code></div>
+<div class="ln"><span class="no">44</span><code>    <span class="c">// Resetting the mode won&#x27;t always work, in particular on Windows when we close an output</span></code></div>
+<div class="ln"><span class="no">45</span><code>    <span class="c">// stream. During teardown the mode is left as it is.</span></code></div>
+<div class="ln mark"><span class="no">46</span><code>    <span class="k">if</span> (!exiting()) (<span class="k">void</span>) uv_tty_set_mode(&amp;handle, UV_TTY_MODE_NORMAL);</code></div>
+<div class="ln"><span class="no">47</span><code> </code></div>
+<div class="ln mark"><span class="no">48</span><code>    sb::uv::close(this, &amp;handle, std::move(done));</code><span class="note">completes from libuv&#x27;s callback</span></div>
+<div class="ln"><span class="no">49</span><code>  }</code></div>
+<div class="ln"><span class="no">50</span><code> </code></div>
+<div class="ln"><span class="no">51</span><code>  <span class="c">// After the close, unless the environment is exiting: references go first, then _onclose.</span></code></div>
+<div class="ln"><span class="no">52</span><code>  <span class="k">void</span></code></div>
+<div class="ln mark"><span class="no">53</span><code>  on_closed() <span class="k">noexcept</span> {</code></div>
+<div class="ln"><span class="no">54</span><code>    read_buffer.reset();</code></div>
+<div class="ln"><span class="no">55</span><code>    on_write.reset();</code></div>
+<div class="ln"><span class="no">56</span><code>    on_read.reset();</code></div>
+<div class="ln mark"><span class="no">57</span><code>    on_close.call_and_reset();</code><span class="note">onclose, then let go</span></div>
+<div class="ln"><span class="no">58</span><code>  }</code></div></div>
+</div>
+</div>
+
+<h2>Creating it</h2>
+<div class="pair">
+<div class="side before">
+<h3><span><span class="tag">Before:</span> <code>bare_tty_init</code></span><small><a href="https://github.com/holepunchto/bare-tty/blob/5bffc635b86c137a2a2ac6ec2e297eb3e9bb8bc6/binding.c#L190-L262">binding.c</a> · 73 lines shown</small></h3>
+<div class="code"><div class="ln"><span class="no">190</span><code><span class="k">static</span> js_value_t *</code></div>
+<div class="ln"><span class="no">191</span><code>bare_tty_init(js_env_t *env, js_callback_info_t *info) {</code></div>
+<div class="ln"><span class="no">192</span><code>  <span class="k">int</span> err;</code></div>
+<div class="ln"><span class="no">193</span><code> </code></div>
+<div class="ln"><span class="no">194</span><code>  <span class="k">size_t</span> argc = 7;</code></div>
+<div class="ln"><span class="no">195</span><code>  js_value_t *argv[7];</code></div>
+<div class="ln"><span class="no">196</span><code> </code></div>
+<div class="ln"><span class="no">197</span><code>  err = js_get_callback_info(env, info, &amp;argc, argv, <span class="k">NULL</span>, <span class="k">NULL</span>);</code></div>
+<div class="ln"><span class="no">198</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">199</span><code> </code></div>
+<div class="ln"><span class="no">200</span><code>  assert(argc == 7);</code></div>
+<div class="ln"><span class="no">201</span><code> </code></div>
+<div class="ln"><span class="no">202</span><code>  uv_loop_t *loop;</code></div>
+<div class="ln"><span class="no">203</span><code>  err = js_get_env_loop(env, &amp;loop);</code></div>
+<div class="ln"><span class="no">204</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">205</span><code> </code></div>
+<div class="ln"><span class="no">206</span><code>  js_value_t *handle;</code></div>
+<div class="ln"><span class="no">207</span><code> </code></div>
+<div class="ln"><span class="no">208</span><code>  bare_tty_t *tty;</code></div>
+<div class="ln mark"><span class="no">209</span><code>  err = js_create_arraybuffer(env, <span class="k">sizeof</span>(bare_tty_t), (<span class="k">void</span> **) &amp;tty, &amp;handle);</code><span class="note">handle inside an ArrayBuffer</span></div>
+<div class="ln"><span class="no">210</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">211</span><code> </code></div>
+<div class="ln"><span class="no">212</span><code>  <span class="k">uint32_t</span> fd;</code></div>
+<div class="ln"><span class="no">213</span><code>  err = js_get_value_uint32(env, argv[0], &amp;fd);</code></div>
+<div class="ln"><span class="no">214</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">215</span><code> </code></div>
+<div class="ln mark"><span class="no">216</span><code>  err = uv_tty_init(loop, &amp;tty-&gt;handle, fd, 1);</code><span class="note">init the handle</span></div>
+<div class="ln"><span class="no">217</span><code> </code></div>
+<div class="ln mark"><span class="no">218</span><code>  <span class="k">if</span> (err &lt; 0) {</code></div>
+<div class="ln mark"><span class="no">219</span><code>    err = js_throw_error(env, uv_err_name(err), uv_strerror(err));</code><span class="note">error by hand</span></div>
+<div class="ln"><span class="no">220</span><code>    assert(err == 0);</code></div>
+<div class="ln"><span class="no">221</span><code> </code></div>
+<div class="ln mark"><span class="no">222</span><code>    <span class="k">return</span> <span class="k">NULL</span>;</code></div>
+<div class="ln"><span class="no">223</span><code>  }</code></div>
+<div class="ln"><span class="no">224</span><code> </code></div>
+<div class="ln"><span class="no">225</span><code>  <span class="k">bool</span> blocking;</code></div>
+<div class="ln"><span class="no">226</span><code>  err = js_get_value_bool(env, argv[6], &amp;blocking);</code></div>
+<div class="ln"><span class="no">227</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">228</span><code> </code></div>
+<div class="ln"><span class="no">229</span><code>  <span class="k">if</span> (blocking) {</code></div>
+<div class="ln"><span class="no">230</span><code>    err = uv_stream_set_blocking((uv_stream_t *) &amp;tty-&gt;handle, <span class="k">true</span>);</code></div>
+<div class="ln"><span class="no">231</span><code> </code></div>
+<div class="ln"><span class="no">232</span><code>    <span class="c">// Not all platforms support blocking TTY handles.</span></code></div>
+<div class="ln"><span class="no">233</span><code>    (<span class="k">void</span>) err;</code></div>
+<div class="ln"><span class="no">234</span><code>  }</code></div>
+<div class="ln"><span class="no">235</span><code> </code></div>
+<div class="ln"><span class="no">236</span><code>  tty-&gt;env = env;</code></div>
+<div class="ln"><span class="no">237</span><code>  tty-&gt;closing = <span class="k">false</span>;</code></div>
+<div class="ln"><span class="no">238</span><code>  tty-&gt;exiting = <span class="k">false</span>;</code></div>
+<div class="ln"><span class="no">239</span><code> </code></div>
+<div class="ln"><span class="no">240</span><code>  <span class="k">size_t</span> read_len;</code></div>
+<div class="ln"><span class="no">241</span><code>  err = js_get_typedarray_info(env, argv[1], <span class="k">NULL</span>, (<span class="k">void</span> **) &amp;tty-&gt;read.base, &amp;read_len, <span class="k">NULL</span>, <span class="k">NULL</span>);</code></div>
+<div class="ln"><span class="no">242</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">243</span><code> </code></div>
+<div class="ln"><span class="no">244</span><code>  tty-&gt;read.len = read_len;</code></div>
+<div class="ln"><span class="no">245</span><code> </code></div>
+<div class="ln mark"><span class="no">246</span><code>  err = js_create_reference(env, argv[2], 1, &amp;tty-&gt;ctx);</code></div>
+<div class="ln"><span class="no">247</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">248</span><code> </code></div>
+<div class="ln mark"><span class="no">249</span><code>  err = js_create_reference(env, argv[3], 1, &amp;tty-&gt;on_write);</code></div>
+<div class="ln"><span class="no">250</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">251</span><code> </code></div>
+<div class="ln mark"><span class="no">252</span><code>  err = js_create_reference(env, argv[4], 1, &amp;tty-&gt;on_read);</code></div>
+<div class="ln"><span class="no">253</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">254</span><code> </code></div>
+<div class="ln mark"><span class="no">255</span><code>  err = js_create_reference(env, argv[5], 1, &amp;tty-&gt;on_close);</code></div>
+<div class="ln"><span class="no">256</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">257</span><code> </code></div>
+<div class="ln mark"><span class="no">258</span><code>  err = js_add_deferred_teardown_callback(env, bare_tty__on_teardown, (<span class="k">void</span> *) tty, &amp;tty-&gt;teardown);</code><span class="note">register teardown</span></div>
+<div class="ln"><span class="no">259</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">260</span><code> </code></div>
+<div class="ln"><span class="no">261</span><code>  <span class="k">return</span> handle;</code></div>
+<div class="ln"><span class="no">262</span><code>}</code></div></div>
+</div>
+<div class="side after">
+<h3><span><span class="tag">After:</span> <code>tty_init</code></span><small><a href="https://github.com/promeo/simplybare/blob/main/samples/bare-tty/binding.cc#L82-L111">binding.cc</a> · 30 lines shown</small></h3>
+<div class="code"><div class="ln"><span class="no">82</span><code>js_external_t&lt;tty&gt;</code></div>
+<div class="ln"><span class="no">83</span><code>tty_init(</code></div>
+<div class="ln"><span class="no">84</span><code>  js_env_t *env,</code></div>
+<div class="ln"><span class="no">85</span><code>  <span class="k">uint32_t</span> fd,</code></div>
+<div class="ln"><span class="no">86</span><code>  js_typedarray_t&lt;uint8_t&gt; buffer,</code></div>
+<div class="ln"><span class="no">87</span><code>  js_object_t ctx,</code></div>
+<div class="ln"><span class="no">88</span><code>  tty::on_write_fn on_write,</code></div>
+<div class="ln"><span class="no">89</span><code>  tty::on_read_fn on_read,</code></div>
+<div class="ln"><span class="no">90</span><code>  tty::on_close_fn on_close,</code></div>
+<div class="ln"><span class="no">91</span><code>  <span class="k">bool</span> blocking</code></div>
+<div class="ln"><span class="no">92</span><code>) {</code></div>
+<div class="ln mark"><span class="no">93</span><code>  <span class="k">return</span> sb::init_closable&lt;tty&gt;(env, [&amp;](tty *self) {</code><span class="note">built in place</span></div>
+<div class="ln mark"><span class="no">94</span><code>    sb::uv::check(env, uv_tty_init(sb::uv::loop(env), &amp;self-&gt;handle, <span class="k">int</span>(fd), 1));</code><span class="note">fails before arm: nothing to close</span></div>
+<div class="ln"><span class="no">95</span><code>    self-&gt;handle.data = self;</code></div>
+<div class="ln mark"><span class="no">96</span><code>    self-&gt;arm(env);</code><span class="note">handle is live from here</span></div>
+<div class="ln"><span class="no">97</span><code> </code></div>
+<div class="ln"><span class="no">98</span><code>    <span class="c">// Not all platforms support blocking TTY handles.</span></code></div>
+<div class="ln"><span class="no">99</span><code>    <span class="k">if</span> (blocking) (<span class="k">void</span>) uv_stream_set_blocking(reinterpret_cast&lt;uv_stream_t *&gt;(&amp;self-&gt;handle), 1);</code></div>
+<div class="ln"><span class="no">100</span><code> </code></div>
+<div class="ln"><span class="no">101</span><code>    <span class="k">void</span> *data = <span class="k">nullptr</span>;</code></div>
+<div class="ln"><span class="no">102</span><code>    <span class="k">size_t</span> len = 0;</code></div>
+<div class="ln"><span class="no">103</span><code>    sb::detail::check_js(js_get_typedarray_info(env, static_cast&lt;js_value_t *&gt;(buffer), <span class="k">nullptr</span>, &amp;data, &amp;len, <span class="k">nullptr</span>, <span class="k">nullptr</span>));</code></div>
+<div class="ln"><span class="no">104</span><code>    self-&gt;read_view = uv_buf_init(static_cast&lt;<span class="k">char</span> *&gt;(data), static_cast&lt;unsigned <span class="k">int</span>&gt;(len));</code></div>
+<div class="ln"><span class="no">105</span><code>    self-&gt;read_buffer.bind(env, buffer);</code></div>
+<div class="ln"><span class="no">106</span><code> </code></div>
+<div class="ln"><span class="no">107</span><code>    self-&gt;on_write.bind(env, ctx, on_write);</code></div>
+<div class="ln"><span class="no">108</span><code>    self-&gt;on_read.bind(env, ctx, on_read);</code></div>
+<div class="ln"><span class="no">109</span><code>    self-&gt;on_close.bind(env, ctx, on_close);</code></div>
+<div class="ln"><span class="no">110</span><code>  });</code></div>
+<div class="ln"><span class="no">111</span><code>}</code></div></div>
+</div>
+</div>
+
+<h2>What moved into the library</h2>
+<div class="tablewrap"><table class="changes">
+<tr><th>What has to be right</th><th>Before</th><th>After</th></tr>
+<tr><td>Memory outlives the close</td><td>the handle sits in an ArrayBuffer the JS side keeps; correct as long as index.js keeps it</td><td><code>close()</code> takes a hold; the close callback drops it</td></tr>
+<tr><td>Teardown waits, no JS during it</td><td><code>exiting</code> and <code>closing</code> flags, a deferred teardown finished by hand</td><td><code>teardown = sb::close_on_teardown</code></td></tr>
+<tr><td>onclose once, after the close</td><td>deleted references, then a guarded call, by hand</td><td><code>on_closed()</code>, skipped when exiting or when the object never reached JS</td></tr>
+<tr><td>Failed construction</td><td>the error path returns before anything is registered</td><td><code>arm(env)</code> marks the handle live: before it nothing is closed, after it the close runs without JS</td></tr>
+<tr><td>Releasing references</td><td>four deletes in the close callback</td><td>every slot released when the close completes</td></tr>
+<tr><td>Calls after close</td><td>index.js guards them</td><td>also refused natively ("TTY is destroyed")</td></tr>
+</table></div>
+
+<h3>Still the addon's job</h3>
+<p class="yours">Starting the native close in <code>close_handle_async</code> (here one <code>sb::uv::close</code>), calling
+<code>arm(env)</code> right after the native init succeeds, and deciding what <code>on_closed()</code> tells JavaScript.</p>
+
+</main>
+<footer>
+The “before” excerpts are from <a href="https://github.com/holepunchto/bare-tty">bare-tty</a>’s <code>binding.c</code> at
+commit <a href="https://github.com/holepunchto/bare-tty/blob/5bffc635b86c137a2a2ac6ec2e297eb3e9bb8bc6/binding.c">5bffc63</a>, Copyright 2023 Holepunch Inc, licensed under the Apache License 2.0. The “after”
+excerpts are from SimplyBare’s <a href="https://github.com/promeo/simplybare/blob/main/samples/bare-tty/binding.cc"><code>samples/bare-tty/binding.cc</code></a>.
+Line numbers are the files’ own.
+</footer>
+</body>
+</html>

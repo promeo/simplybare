@@ -1311,6 +1311,9 @@ private:
       } catch (...) {
       }
     }
+
+    // A failed argument conversion leaves its JS exception pending: report it as uncaught.
+    detail::report_pending_as_uncaught(env);
   }
 
   // The `std::tuple` base of an `sb::args<Ts...>` (what `std::apply` unpacks).

@@ -4,6 +4,8 @@ SimplyBare (`namespace sb`) is a C++20 header-only library for writing [Bare](ht
 
 It serves as an open-source playground for addon-level C++ primitives — resource lifecycle management, cross-thread event channels, cancellable async operations, pending-request tables, and declarative value conversion — so techniques that prove useful in real addons can be evaluated for upstream adoption in `libjstl`.
 
+**Technique pages:** [promeo.github.io/simplybare](https://promeo.github.io/simplybare/) show what SimplyBare changes on real code: the public addon [`bare-tty`](https://github.com/holepunchto/bare-tty), whose native binding is rewritten in [`samples/bare-tty`](samples/bare-tty) while its JavaScript and its tests stay exactly as they are, before and after, side by side.
+
 ## What SimplyBare Is — and What It Isn't
 
 **What it is:**
@@ -118,12 +120,25 @@ npm test
 
 ---
 
+## Samples
+
+### `samples/bare-tty` — A Public Addon Rewritten
+
+[`bare-tty`](https://github.com/holepunchto/bare-tty) (at commit `5bffc63`, Apache-2.0) is a small Bare addon for terminal streams on libuv. `samples/bare-tty` keeps its `index.js`, `lib/`, `index.d.ts`, `test.js`, `LICENSE` and `NOTICE` byte for byte, and replaces its 569-line `binding.c` with a 199-line `binding.cc` written with SimplyBare (`sb::closable` with an asynchronous close, `sb::loop_callback`, `sb::loop_ref`, `simplybare/uv.h`). Its own test suite passes unchanged with identical results to the original binding (17/17) on Linux and in a Windows console. Build and test it like the example:
+
+```sh
+cd samples/bare-tty
+npm install
+bare-make generate && bare-make build && bare-make install
+npm test
+```
+
 ## Headers and Techniques
 
 ### `simplybare/simplybare.h` — Platform-Neutral Umbrella Header
 
 - **Problem:** Addons need a single include that pulls in all core primitives in dependency order without dragging in OS-specific software development kit (SDK) headers.
-- **Technique:** Includes the ten platform-neutral headers in strict layer order while keeping platform layers (`simplybare/winrt.h`) opt-in.
+- **Technique:** Includes the eleven platform-neutral headers in strict layer order while keeping platform layers (`simplybare/uv.h`, `simplybare/winrt.h`) opt-in.
 - **In `libjstl` (`d38e6bb`):** `libjstl` `d38e6bb` splits freestanding `<jstl.h>` from standard-library `<jstl/std.h>` (at pinned `27cb687`, `<jstl.h>` includes both).
 
 ### `simplybare/detail/scope.h` — Error Checks, `sb::fail<R>`, Resource Acquisition Is Initialization (RAII) Scopes, and Return Widening
@@ -185,7 +200,17 @@ npm test
   - `closable_base` maintains an intrusive singly-linked list of embedded `sb::channel` members (`channels_`, zero extra heap allocation) and a JS-thread reference count (`refs_`, starting at `1` for the JS external and incremented by `retain()` for each initialized channel TSFN).
   - `close()` is idempotent and enforces teardown order: `detach_channels()` revokes native callbacks and releases TSFNs *before* `on_close_handle()` closes `Handle`. `delete this` runs inside the final `release()` call (`--refs_ == 0`) at the end of whichever finalizer (`on_wrapper_finalize` or the last initialized channel's `on_finalize`) drops the last reference.
   - `sb::handle_traits<Handle>` separates `has_close_action` from `invalidates_on_close`, requires explicit `Traits` for arithmetic/enum/pointer handles (avoiding global sentinel collisions such as `-1` vs `0` for Unix file descriptor `0`), requires an explicit `on_gc = sb::close_on_gc` or `sb::release_only_on_gc` choice whenever `has_close_action()` is true, and defaults to `sb::release_only_on_gc` when there is no handle-level close action.
+  - **Asynchronous close and environment teardown.** A resource whose handle closes later (a libuv handle: `uv_close` completes on a later loop turn) declares `void close_handle_async(sb::close_completion done) noexcept`, an optional `void on_closed() noexcept`, and `static constexpr sb::teardown_policy teardown = sb::close_on_teardown`. `close()` then takes a hold on the resource and starts the close; completing `done` (from the native close callback) runs `on_closed()` only if the resource reached JS and the environment isn't exiting, releases every `sb::loop_ref` / `sb::loop_callback` slot, finishes the deferred teardown, and drops the hold. `arm(env)`, called right after the native init succeeds, marks the handle live: a failure before it closes nothing, a failure after it closes the handle without calling JS. `sb::init_closable<Derived>(env, init)` builds such a resource in place, since a libuv handle must not move once initialized.
 - **In `libjstl` (`d38e6bb`):** `<jstl/std.h>` (`<jstl.h>` at `27cb687`) marshals `std::unique_ptr<T>` and `std::shared_ptr<T>` as heap-backed externals (`signature = js_object`, with `unique_ptr` transferring ownership out on unmarshal), and `<jstl.h>` provides `js_create_external<finalize>` and `js_external_t<T>` (`T *` has `signature = js_external` for non-owning fast-call pointer parameters). `libjstl` has no closable state machine, channel-before-handle teardown ordering, or TSFN-coordinated deferred deletion.
+
+### `simplybare/loop.h` — JS References Held While the Native Side Runs on the Loop (`sb::loop_ref`, `sb::loop_callback`)
+
+- **Problem:** Native APIs that call back on the loop thread itself (libuv's read, write and close callbacks) must keep the JS object and its method alive while a callback can still come, call the method with the right `this` inside a handle scope, turn native statuses into JS values, stay silent once the environment is exiting or for an object whose construction failed, report a JS exception instead of leaving it pending, and release every reference when the resource has closed. Addons write these steps by hand in each callback.
+- **Technique:**
+  - `sb::loop_callback<Args...>` and `sb::loop_ref<T>` are data members of a `sb::closable` (constructed with `this`); they link into their owner, which releases them when its close completes, always before the deferred teardown is finished. The owner must declare `teardown = sb::close_on_teardown` (checked at compile time).
+  - `loop_callback::function_type` is `js_function_t<void, js_receiver_t, ...>`, each argument mapped through `sb::to_js`, so the receiver is passed as `this` and arguments such as `sb::uv::status` need no hand-written marshalling. `call()` does nothing unless the owner may call JS (`closable_base::may_call_js()`: the resource reached JS and the environment isn't exiting); a JS exception from the function or from converting its arguments is reported as uncaught. `call_and_reset()` releases the references before a last call (`onclose`).
+  - The references are strong: while a callback is bound to a JS object that holds the resource's external, the two keep each other alive until the resource closes, as a reading stream must. Calls must come from loop callbacks, never synchronously from inside an export.
+- **In `libjstl` (`d38e6bb`):** `<jstl.h>` provides `js_persistent_t<T>`, typed `js_call_function` with a leading `js_receiver_t`, and `js_add_deferred_teardown_callback`; it has no owner-linked slots released on close, no exiting or adopted gate, and no reporting of argument-conversion failures.
 
 ### `simplybare/channel.h` — Cross-Thread Native-to-JS Event Channels (`sb::channel`)
 
@@ -230,6 +255,16 @@ npm test
   - Conditionally forward-declares `BARE_MODULE_SYMBOL_NAME` and `BARE_MODULE_SYMBOL_REGISTER` with `BARE_MODULE_EXPORT` (`__declspec(dllexport)` on Windows) and `SB_LIFETIMEBOUND` on `exports` when `<bare.h>` is included first.
   - `sb::exports_t{env, raw_exports}` provides `exports.fn<Fn, Options>(name)` for stateless functions (`(js_env_t *, A...) -> R` and `(A...) -> R`, throwing or `noexcept`, routing to `gcc_function_registrar` on GCC and `js_set_property<Fn, Options>` on Clang/MSVC; raw `js_function_cb` callbacks go through `libjs`'s `js_create_function`, and data-bound `js_data_t<T>` registration needs `libjstl` `d38e6bb`; as in `libjstl` at the pin, a call with a different number of arguments than declared aborts the process in builds without `NDEBUG`, so give optional parameters their own export or validate `arguments` in JS) and `exports.constant(name, value)` (widening narrow integers and `<= 32`-bit enums via `normalize_return`), checking status codes via `detail::check_invariant`.
 - **In `libjstl` (`d38e6bb`):** `<jstl.h>` provides `js_set_property<fn, options>(env, object, name)` and `js_set_property(env, object, name, value)` returning `int` status codes directly, without narrow-integer/enum widening or the GCC Bug 83258 workaround.
+
+### `simplybare/uv.h` — Optional libuv Layer (`sb::uv`)
+
+- **Problem:** Every libuv-based addon turns failed calls into JS errors carrying libuv's error name as `code` (`EBADF`, `ENOTTY`, `ECANCELED`), passes callback statuses to JS as `null` or such an error, and closes handles that live inside a native object through `uv_close`'s single callback.
+- **Technique:**
+  - `sb::uv::check(env, err)` throws a JS `Error` with `code = uv_err_name(err)` and `message = uv_strerror(err)` from an export; `sb::uv::fail<R>(env, err)` does the same without unwinding for `void` and scalar returns (V8 fast calls).
+  - `sb::uv::status` converts to `null` or that `Error` (usable as a `sb::loop_callback` argument, in `sb::prop`, and as a `sb::channel` payload).
+  - `sb::uv::close(owner, handle, done)` starts `uv_close` and completes the `sb::close_completion` from libuv's callback, keeping `handle->data` as the owner so requests libuv cancels while closing can still find it; `sb::uv::handle_type` rejects requests (`uv_write_t`) at compile time.
+  - `sb::uv::traits` / `sb::uv::invalidating_traits` are ready-made `Traits` for a libuv handle wrapper.
+- **In `libjstl` (`d38e6bb`):** libuv is outside `libjstl`'s scope; `js_get_env_loop` gives the loop.
 
 ### `simplybare/winrt.h` — Optional Windows Runtime Adapter (`sb::winrt`)
 

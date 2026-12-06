@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SimplyBare</title>
+<style>
+:root { --bg: #fbfaf7; --panel: #ffffff; --ink: #1f2328; --muted: #57606a; --line: #d8dee4;
+  --accent: #0a66c2; --before: #b42318; --after: #1a7f37; --mark-b: #fde7e4; --mark-a: #e3f5e8; --code-bg: #f6f8fa; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 -apple-system, "Segoe UI", Inter, Roboto, sans-serif; }
+header.site { border-bottom: 1px solid var(--line); background: var(--panel); }
+header.site .in, main { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+header.site .in { display: flex; gap: 16px; align-items: baseline; padding-top: 14px; padding-bottom: 14px; flex-wrap: wrap; }
+header.site a.home { font-weight: 700; color: var(--ink); text-decoration: none; font-size: 18px; }
+header.site nav a { color: var(--muted); margin-right: 14px; text-decoration: none; font-size: 15px; }
+header.site nav a:hover { color: var(--accent); }
+main { padding-top: 28px; padding-bottom: 64px; }
+h1 { font-size: 30px; line-height: 1.25; margin: 0 0 8px; }
+h2 { font-size: 22px; margin: 40px 0 10px; }
+h3 { font-size: 17px; margin: 22px 0 8px; }
+p.lede { font-size: 18px; color: var(--muted); margin: 0 0 22px; max-width: 820px; }
+a { color: var(--accent); }
+.proof { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 18px 0 8px; }
+.proof div { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.proof b { display: block; font-size: 26px; line-height: 1.2; }
+.proof span { color: var(--muted); font-size: 14px; }
+ul.problems { padding-left: 20px; max-width: 860px; }
+ul.problems li { margin: 4px 0; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.pair > .side { min-width: 0; }
+@media (max-width: 900px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+.side h3 { margin-top: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.side.before h3 span.tag { color: var(--before); }
+.side.after h3 span.tag { color: var(--after); }
+.side h3 small { color: var(--muted); font-weight: 400; font-size: 13px; }
+.code { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 0; overflow-x: auto;
+  font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ln { display: flex; white-space: pre; padding: 0 10px 0 0; min-width: max-content; }
+.ln .no { width: 42px; flex: none; text-align: right; padding-right: 12px; color: #8c959f; user-select: none; }
+.before .ln.mark { background: var(--mark-b); }
+.after .ln.mark { background: var(--mark-a); }
+.ln .note { margin-left: 18px; color: var(--muted); font-family: -apple-system, "Segoe UI", sans-serif; font-size: 12px; font-style: italic; }
+.gap { color: #8c959f; padding-left: 54px; }
+.code .c { color: #6e7781; } .code .k { color: #8250df; } .code .s { color: #0a3069; }
+.tablewrap { overflow-x: auto; max-width: 100%; }
+table.changes td, table.changes th { overflow-wrap: anywhere; }
+main { min-width: 0; }
+.figure { max-width: 100%; }
+table.changes { border-collapse: collapse; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+table.changes th, table.changes td { text-align: left; vertical-align: top; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 15px; }
+table.changes th { background: #f3f4f6; border-top: none; font-size: 14px; }
+.figure { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 10px 0 6px; overflow-x: auto; }
+.figure svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.caption { color: var(--muted); font-size: 14px; margin: 4px 0 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+.card h3 { margin: 0 0 6px; } .card p { margin: 0; color: var(--muted); font-size: 15px; }
+.card { display: block; transition: border-color .15s, box-shadow .15s; }
+a.card:hover { border-color: var(--accent); box-shadow: 0 2px 10px rgba(10, 102, 194, .12); }
+.card .go { margin-top: 12px; color: var(--accent); font-weight: 600; font-size: 15px; }
+.card .meta { margin-top: 10px; font-size: 13px; color: var(--muted); }
+.yours { background: #fff8e6; border: 1px solid #f0d58a; border-radius: 8px; padding: 10px 14px; max-width: 860px; }
+footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; padding: 18px 16px; max-width: 1180px; margin: 0 auto; }
+</style>
+</head>
+<body>
+<header class="site"><div class="in"><a class="home" href="index.html">SimplyBare</a><nav><a href="index.html">Overview</a><a href="loop-callbacks.html">Loop callbacks</a><a href="async-close.html">Async close</a></nav></div></header>
+<main>
+
+<h1>SimplyBare: native addon techniques, before and after</h1>
+<p class="lede">SimplyBare is a header-only C++20 library for writing <a href="https://github.com/holepunchto/bare">Bare</a>
+native addons on top of libjs and libjstl. These pages show what it changes on real code: the public addon
+<a href="https://github.com/holepunchto/bare-tty">bare-tty</a>, whose native binding was rewritten with SimplyBare while
+its JavaScript and its tests stayed exactly as they are.</p>
+
+<div class="proof">
+<div><b>569 → 199</b><span>lines: bare-tty's <code>binding.c</code> and the SimplyBare <code>binding.cc</code></span></div>
+<div><b>17 / 17</b><span>bare-tty's own tests, unchanged, on both bindings</span></div>
+<div><b>Linux · Windows</b><span>identical results in a terminal, with pipes, files, and a Windows console</span></div>
+<div><b>0</b><span>changes to <code>index.js</code>, <code>lib/</code>, <code>index.d.ts</code>, <code>test.js</code></span></div>
+</div>
+
+<h2>How to read these pages</h2>
+<p>Each page takes one thing every native addon has to get right. <b>Before</b> is the code bare-tty
+writes by hand, at commit <a href="https://github.com/holepunchto/bare-tty/blob/5bffc635b86c137a2a2ac6ec2e297eb3e9bb8bc6/binding.c">5bffc63</a>. <b>After</b> is the same behaviour with SimplyBare, in
+<a href="https://github.com/promeo/simplybare/blob/main/samples/bare-tty"><code>samples/bare-tty</code></a>. A diagram shows the mechanism underneath, and a table
+lists what moved into the library and what is still the addon's job. The excerpts come from the files themselves, with their
+own line numbers.</p>
+
+<h2>Techniques</h2>
+<div class="cards">
+<a class="card" href="loop-callbacks.html" style="text-decoration:none;color:inherit">
+<h3>Calling JavaScript from libuv callbacks</h3>
+<p>Keep the JS object alive, call its method with the right <code>this</code>, turn libuv statuses into errors, stay silent
+during teardown, never unwind into libuv.</p>
+<div class="meta">sb::loop_callback · sb::loop_ref · sb::uv::status</div>
+<div class="go">Read →</div></a>
+<a class="card" href="async-close.html" style="text-decoration:none;color:inherit">
+<h3>Closing a handle that closes later</h3>
+<p>uv_close finishes on a later turn: keep the memory alive, fire onclose once, make teardown wait, and never close a handle
+that was never initialized.</p>
+<div class="meta">close_handle_async · sb::close_completion · arm · sb::close_on_teardown</div>
+<div class="go">Read →</div></a>
+</div>
+
+<h2>Coming next</h2>
+<p>Pages not written yet, from the same rewrite:</p>
+<ul class="problems">
+<li><b>libuv errors with their codes:</b> every failure as a JS <code>Error</code> whose <code>code</code> is libuv's name.</li>
+<li><b>Exports, arguments and handles:</b> typed exports instead of hand-parsed argument arrays.</li>
+<li><b>Fast calls, checked at compile time:</b> which exports V8 can call directly, enforced by the build.</li>
+</ul>
+
+</main>
+<footer>
+The “before” excerpts are from <a href="https://github.com/holepunchto/bare-tty">bare-tty</a>’s <code>binding.c</code> at
+commit <a href="https://github.com/holepunchto/bare-tty/blob/5bffc635b86c137a2a2ac6ec2e297eb3e9bb8bc6/binding.c">5bffc63</a>, Copyright 2023 Holepunch Inc, licensed under the Apache License 2.0. The “after”
+excerpts are from SimplyBare’s <a href="https://github.com/promeo/simplybare/blob/main/samples/bare-tty/binding.cc"><code>samples/bare-tty/binding.cc</code></a>.
+Line numbers are the files’ own.
+</footer>
+</body>
+</html>

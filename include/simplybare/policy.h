@@ -61,6 +61,22 @@ enum class gc_policy {
 inline constexpr gc_policy close_on_gc = gc_policy::close_on_gc;
 inline constexpr gc_policy release_only_on_gc = gc_policy::release_only_on_gc;
 
+// Environment-teardown policy for `sb::closable` (`static constexpr sb::teardown_policy teardown`):
+//   - `sb::no_teardown` (the default): the resource does nothing when Bare tears the environment
+//     down; its wrapper's finalizer runs as usual.
+//   - `sb::close_on_teardown`: `arm(env)` registers a deferred teardown callback. When Bare tears
+//     the environment down, the resource is marked exiting (no more calls into JS) and closed,
+//     and the teardown is finished only once the close has completed, so an asynchronous close
+//     (`close_handle_async`) has finished before the environment goes away. Required for
+//     resources with an asynchronous close.
+enum class teardown_policy {
+  none,
+  close_on_teardown
+};
+
+inline constexpr teardown_policy no_teardown = teardown_policy::none;
+inline constexpr teardown_policy close_on_teardown = teardown_policy::close_on_teardown;
+
 // Event-loop keep-alive policy for `sb::channel`:
 //   - `sb::keep_loop_alive`: `subscribe()` calls `js_ref_threadsafe_function` and
 //     `unsubscribe()` calls `js_unref_threadsafe_function`, keeping Bare's event loop alive

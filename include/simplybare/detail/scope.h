@@ -69,6 +69,30 @@ check_invariant(int err) noexcept {
   if (err < 0) std::abort();
 }
 
+// Release-active check of a lifecycle invariant (a token completed exactly once, a handle armed
+// before it is wrapped): asserts in debug builds and calls `std::abort()` in release builds,
+// because breaking one corrupts memory or hangs teardown where `assert` alone would vanish.
+inline void
+require_invariant(bool ok) noexcept {
+  assert(ok);
+  if (!ok) std::abort();
+}
+
+// For native callbacks that call into JS from the bottom of the stack (a loop or thread-safe
+// function callback, no JS frame below): if a JS exception is still pending after the call, it
+// came from building the arguments (the function itself never ran, or libjs would already have
+// reported its throw), so take it off the environment and report it as uncaught, exactly as a
+// throw inside the function would be. Left pending, it would make every later libjs call fail.
+inline void
+report_pending_as_uncaught(js_env_t *env) noexcept {
+  bool pending = false;
+  check_invariant(js_is_exception_pending(env, &pending));
+  if (!pending) return;
+  js_value_t *error = nullptr;
+  check_invariant(js_get_and_clear_last_exception(env, &error));
+  (void) js_fatal_exception(env, error);
+}
+
 // Opens a `libjs` handle scope on construction and closes it on destruction (RAII).
 //
 // Raw `libjs` TSFN callbacks (`channel_core::on_dispatch`, `async_context::on_result`) run on

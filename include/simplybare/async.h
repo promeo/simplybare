@@ -215,10 +215,9 @@ struct async_context : detail::async_core {
   //      all local handles created for this completion are reclaimed when `on_result` returns.
   //   4. Converts `Value` via `ToJs` and marshals the result into `js_handle_t`:
   //        - If `ToJs` throws `js_pending_exception_t` (for example via `sb::fail`), `libjs`
-  //          already has a pending exception on `env`; unless cleared with
-  //          `js_get_and_clear_last_exception`, follow-up calls like `js.error()` or
-  //          `js_call_function` fail and rethrow that pending exception, so `on_result` returns
-  //          immediately.
+  //          has a pending exception on `env`: it is cleared with
+  //          `js_get_and_clear_last_exception` and becomes the callback's error, so the
+  //          operation's promise rejects with it.
   //        - If `ToJs` throws any other C++ exception, no JS exception is pending yet, so
   //          `FormatCurrentException()` converts it into `(js.error(msg), js.null())`.
   //   5. Resets `owned` to release any native handles held by `Value` before calling user JS
@@ -241,7 +240,15 @@ struct async_context : detail::async_core {
           value = detail::marshall_to_handle(env, ToJs(js, static_cast<to_js_arg_t>(*val)));
           error = js.null();
         } catch (js_pending_exception_t const &) {
-          return;
+          // A converter failed with a JS error (`sb::fail`): it becomes the callback's error, so
+          // an awaiting promise rejects, as it does for a C++ exception below.
+          bool pending = false;
+          detail::check_invariant(js_is_exception_pending(env, &pending));
+          if (!pending) return;
+          js_value_t *thrown = nullptr;
+          detail::check_invariant(js_get_and_clear_last_exception(env, &thrown));
+          error = js_object_t(thrown);
+          value = js.null();
         } catch (...) {
           std::string msg = FormatCurrentException();
           error = js.error(msg);
@@ -258,10 +265,14 @@ struct async_context : detail::async_core {
 
       js_call_function(env, callback, error, value);
     } catch (js_pending_exception_t const &) {
-      // Leave pending exception as-is if handle creation or callback invocation failed; scope closes via RAII.
+      // Handle creation failed; reported below. The scope closes via RAII.
     } catch (...) {
       // Never allow C++ exceptions to unwind across the C TSFN ABI.
     }
+
+    // Whatever failed while building the callback's arguments leaves its JS exception pending
+    // (a throw inside the callback itself was already reported by libjs): report it as uncaught.
+    detail::report_pending_as_uncaught(env);
   }
 
   // JS-thread TSFN finalizer invoked after `deliver()` (or startup rollback) releases `tsfn`

@@ -27,6 +27,8 @@
 //                                            `sb::to_js`, `sb::from_js<T>`, `sb::record_type_info<T>`).
 //   - `simplybare/resource.h`              — Single-owner native resource wrappers (`sb::handle_traits`,
 //                                            `sb::box`, `sb::closable_base`, `sb::closable`).
+//   - `simplybare/loop.h`                  — JS references a closable holds while its native side runs on
+//                                            the event loop (`sb::loop_ref`, `sb::loop_callback`).
 //   - `simplybare/channel.h`               — Cross-thread native-to-JS event channels (`sb::channel`,
 //                                            `sb::sources`, `sb::args`, `sb::channel_emitter`,
 //                                            `sb::unsubscribe`, `sb::lease`).
@@ -47,6 +49,7 @@
 #include <simplybare/policy.h>
 #include <simplybare/value.h>
 #include <simplybare/resource.h>
+#include <simplybare/loop.h>
 #include <simplybare/channel.h>
 #include <simplybare/call.h>
 #include <simplybare/async.h>

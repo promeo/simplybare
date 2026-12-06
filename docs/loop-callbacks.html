@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calling JavaScript from libuv callbacks — SimplyBare</title>
+<style>
+:root { --bg: #fbfaf7; --panel: #ffffff; --ink: #1f2328; --muted: #57606a; --line: #d8dee4;
+  --accent: #0a66c2; --before: #b42318; --after: #1a7f37; --mark-b: #fde7e4; --mark-a: #e3f5e8; --code-bg: #f6f8fa; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 -apple-system, "Segoe UI", Inter, Roboto, sans-serif; }
+header.site { border-bottom: 1px solid var(--line); background: var(--panel); }
+header.site .in, main { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+header.site .in { display: flex; gap: 16px; align-items: baseline; padding-top: 14px; padding-bottom: 14px; flex-wrap: wrap; }
+header.site a.home { font-weight: 700; color: var(--ink); text-decoration: none; font-size: 18px; }
+header.site nav a { color: var(--muted); margin-right: 14px; text-decoration: none; font-size: 15px; }
+header.site nav a:hover { color: var(--accent); }
+main { padding-top: 28px; padding-bottom: 64px; }
+h1 { font-size: 30px; line-height: 1.25; margin: 0 0 8px; }
+h2 { font-size: 22px; margin: 40px 0 10px; }
+h3 { font-size: 17px; margin: 22px 0 8px; }
+p.lede { font-size: 18px; color: var(--muted); margin: 0 0 22px; max-width: 820px; }
+a { color: var(--accent); }
+.proof { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 18px 0 8px; }
+.proof div { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.proof b { display: block; font-size: 26px; line-height: 1.2; }
+.proof span { color: var(--muted); font-size: 14px; }
+ul.problems { padding-left: 20px; max-width: 860px; }
+ul.problems li { margin: 4px 0; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.pair > .side { min-width: 0; }
+@media (max-width: 900px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+.side h3 { margin-top: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.side.before h3 span.tag { color: var(--before); }
+.side.after h3 span.tag { color: var(--after); }
+.side h3 small { color: var(--muted); font-weight: 400; font-size: 13px; }
+.code { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 0; overflow-x: auto;
+  font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ln { display: flex; white-space: pre; padding: 0 10px 0 0; min-width: max-content; }
+.ln .no { width: 42px; flex: none; text-align: right; padding-right: 12px; color: #8c959f; user-select: none; }
+.before .ln.mark { background: var(--mark-b); }
+.after .ln.mark { background: var(--mark-a); }
+.ln .note { margin-left: 18px; color: var(--muted); font-family: -apple-system, "Segoe UI", sans-serif; font-size: 12px; font-style: italic; }
+.gap { color: #8c959f; padding-left: 54px; }
+.code .c { color: #6e7781; } .code .k { color: #8250df; } .code .s { color: #0a3069; }
+.tablewrap { overflow-x: auto; max-width: 100%; }
+table.changes td, table.changes th { overflow-wrap: anywhere; }
+main { min-width: 0; }
+.figure { max-width: 100%; }
+table.changes { border-collapse: collapse; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+table.changes th, table.changes td { text-align: left; vertical-align: top; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 15px; }
+table.changes th { background: #f3f4f6; border-top: none; font-size: 14px; }
+.figure { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 10px 0 6px; overflow-x: auto; }
+.figure svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.caption { color: var(--muted); font-size: 14px; margin: 4px 0 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+.card h3 { margin: 0 0 6px; } .card p { margin: 0; color: var(--muted); font-size: 15px; }
+.card { display: block; transition: border-color .15s, box-shadow .15s; }
+a.card:hover { border-color: var(--accent); box-shadow: 0 2px 10px rgba(10, 102, 194, .12); }
+.card .go { margin-top: 12px; color: var(--accent); font-weight: 600; font-size: 15px; }
+.card .meta { margin-top: 10px; font-size: 13px; color: var(--muted); }
+.yours { background: #fff8e6; border: 1px solid #f0d58a; border-radius: 8px; padding: 10px 14px; max-width: 860px; }
+footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; padding: 18px 16px; max-width: 1180px; margin: 0 auto; }
+</style>
+</head>
+<body>
+<header class="site"><div class="in"><a class="home" href="index.html">SimplyBare</a><nav><a href="index.html">Overview</a><a href="loop-callbacks.html">Loop callbacks</a><a href="async-close.html">Async close</a></nav></div></header>
+<main>
+
+<h1>Calling JavaScript from libuv callbacks</h1>
+<p class="lede">libuv calls back on the event loop when a read or a write finishes, and the addon has to pass that on to a
+JavaScript method. Every addon built on libuv does this, and every one writes the same careful steps by hand.</p>
+
+<h2>What has to be right</h2>
+<ul class="problems">
+<li>The JS object and its method must stay alive as long as libuv may still call back, and be let go of afterwards.</li>
+<li>The method must run with the stream as <code>this</code>, inside a handle scope.</li>
+<li>A libuv status must become <code>null</code> or an <code>Error</code> carrying libuv's code (<code>EPIPE</code>, <code>ECANCELED</code>, …).</li>
+<li>Once Bare is tearing the environment down, nothing may call into JS any more.</li>
+<li>A JS exception must be reported, not left pending, and no C++ exception may unwind into libuv.</li>
+<li>For an object whose construction failed, JS must not be called at all: JS never received it.</li>
+</ul>
+
+<h2>The mechanism</h2>
+<div class="figure"><svg viewBox="0 0 980 300" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,sans-serif" font-size="13">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker></defs>
+<g fill="#fff" stroke="#8c959f">
+<rect x="20" y="30" width="170" height="54" rx="8"/><rect x="250" y="30" width="200" height="54" rx="8"/>
+<rect x="510" y="30" width="200" height="54" rx="8"/><rect x="770" y="30" width="190" height="54" rx="8"/></g>
+<g text-anchor="middle" fill="#1f2328">
+<text x="105" y="53" font-weight="600">libuv</text><text x="105" y="71" fill="#57606a">read finished on the loop</text>
+<text x="350" y="53" font-weight="600">native callback</text><text x="350" y="71" fill="#57606a">on_read_done(stream, nread)</text>
+<text x="610" y="53" font-weight="600">sb::loop_callback</text><text x="610" y="71" fill="#57606a">on_read.call(status, n)</text>
+<text x="865" y="53" font-weight="600">JavaScript</text><text x="865" y="71" fill="#57606a">stream._onread(err, n)</text></g>
+<g stroke="#57606a" stroke-width="1.6" fill="none" marker-end="url(#ar)">
+<path d="M190 57 H246"/><path d="M450 57 H506"/><path d="M710 57 H766"/></g>
+<g font-size="12.5" fill="#1f2328">
+<text x="510" y="122" font-weight="600">What call() does, in order</text>
+<text x="510" y="146">1. nothing if unbound, if the resource never reached JS,</text>
+<text x="510" y="163">    or if the environment is exiting</text>
+<text x="510" y="185">2. open a handle scope</text>
+<text x="510" y="207">3. get the stream object and the method from their references</text>
+<text x="510" y="229">4. convert each argument (a libuv status → null or an Error)</text>
+<text x="510" y="251">5. call the method with the stream as this</text>
+<text x="510" y="273">6. a JS throw or failed conversion is reported as uncaught</text></g>
+<path d="M610 84 V108" stroke="#8c959f" stroke-dasharray="3 3"/>
+<g font-size="12.5" fill="#1f2328">
+<text x="20" y="122" font-weight="600">Held from bind() until the close completes</text>
+<rect x="20" y="134" width="430" height="122" rx="8" fill="#f6f8fa" stroke="#d8dee4"/>
+<text x="36" y="160">strong reference → the JS stream object (this)</text>
+<text x="36" y="182">strong reference → stream._onread</text>
+<text x="36" y="204">the stream holds the native object's external,</text>
+<text x="36" y="224">so the two keep each other alive while it reads</text>
+<text x="36" y="246" fill="#57606a">released when the resource closes, also on teardown</text></g>
+</svg></div>
+<p class="caption">The native callback is one line; <code>sb::loop_callback</code> does the steps in order. The references it
+holds are released by the resource when its close completes, never by the callback.</p>
+
+<h2>The write callback</h2>
+<div class="pair">
+<div class="side before">
+<h3><span><span class="tag">Before:</span> <code>bare_tty__on_write</code></span><small><a href="https://github.com/holepunchto/bare-tty/blob/5bffc635b86c137a2a2ac6ec2e297eb3e9bb8bc6/binding.c#L28-L72">binding.c</a> · 45 lines shown</small></h3>
+<div class="code"><div class="ln"><span class="no">28</span><code><span class="k">static</span> <span class="k">void</span></code></div>
+<div class="ln"><span class="no">29</span><code>bare_tty__on_write(uv_write_t *req, <span class="k">int</span> status) {</code></div>
+<div class="ln"><span class="no">30</span><code>  <span class="k">int</span> err;</code></div>
+<div class="ln"><span class="no">31</span><code> </code></div>
+<div class="ln"><span class="no">32</span><code>  bare_tty_t *tty = (bare_tty_t *) req-&gt;data;</code></div>
+<div class="ln"><span class="no">33</span><code> </code></div>
+<div class="ln mark"><span class="no">34</span><code>  <span class="k">if</span> (tty-&gt;exiting) <span class="k">return</span>;</code><span class="note">teardown check</span></div>
+<div class="ln"><span class="no">35</span><code> </code></div>
+<div class="ln"><span class="no">36</span><code>  js_env_t *env = tty-&gt;env;</code></div>
+<div class="ln"><span class="no">37</span><code> </code></div>
+<div class="ln mark"><span class="no">38</span><code>  js_handle_scope_t *scope;</code></div>
+<div class="ln mark"><span class="no">39</span><code>  err = js_open_handle_scope(env, &amp;scope);</code><span class="note">handle scope</span></div>
+<div class="ln"><span class="no">40</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">41</span><code> </code></div>
+<div class="ln mark"><span class="no">42</span><code>  js_value_t *ctx;</code></div>
+<div class="ln mark"><span class="no">43</span><code>  err = js_get_reference_value(env, tty-&gt;ctx, &amp;ctx);</code><span class="note">receiver from its reference</span></div>
+<div class="ln"><span class="no">44</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">45</span><code> </code></div>
+<div class="ln mark"><span class="no">46</span><code>  js_value_t *on_write;</code></div>
+<div class="ln mark"><span class="no">47</span><code>  err = js_get_reference_value(env, tty-&gt;on_write, &amp;on_write);</code><span class="note">method from its reference</span></div>
+<div class="ln"><span class="no">48</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">49</span><code> </code></div>
+<div class="ln"><span class="no">50</span><code>  js_value_t *argv[1];</code></div>
+<div class="ln"><span class="no">51</span><code> </code></div>
+<div class="ln mark"><span class="no">52</span><code>  <span class="k">if</span> (status &lt; 0) {</code></div>
+<div class="ln mark"><span class="no">53</span><code>    js_value_t *code;</code></div>
+<div class="ln mark"><span class="no">54</span><code>    err = js_create_string_utf8(env, (utf8_t *) uv_err_name(status), -1, &amp;code);</code><span class="note">error code from libuv</span></div>
+<div class="ln"><span class="no">55</span><code>    assert(err == 0);</code></div>
+<div class="ln"><span class="no">56</span><code> </code></div>
+<div class="ln mark"><span class="no">57</span><code>    js_value_t *message;</code></div>
+<div class="ln mark"><span class="no">58</span><code>    err = js_create_string_utf8(env, (utf8_t *) uv_strerror(status), -1, &amp;message);</code></div>
+<div class="ln"><span class="no">59</span><code>    assert(err == 0);</code></div>
+<div class="ln"><span class="no">60</span><code> </code></div>
+<div class="ln mark"><span class="no">61</span><code>    err = js_create_error(env, code, message, &amp;argv[0]);</code><span class="note">error object</span></div>
+<div class="ln"><span class="no">62</span><code>    assert(err == 0);</code></div>
+<div class="ln"><span class="no">63</span><code>  } <span class="k">else</span> {</code></div>
+<div class="ln mark"><span class="no">64</span><code>    err = js_get_null(env, &amp;argv[0]);</code></div>
+<div class="ln"><span class="no">65</span><code>    assert(err == 0);</code></div>
+<div class="ln"><span class="no">66</span><code>  }</code></div>
+<div class="ln"><span class="no">67</span><code> </code></div>
+<div class="ln mark"><span class="no">68</span><code>  js_call_function(env, ctx, on_write, 1, argv, <span class="k">NULL</span>);</code><span class="note">the call</span></div>
+<div class="ln"><span class="no">69</span><code> </code></div>
+<div class="ln mark"><span class="no">70</span><code>  err = js_close_handle_scope(env, scope);</code><span class="note">close the scope</span></div>
+<div class="ln mark"><span class="no">71</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">72</span><code>}</code></div></div>
+</div>
+<div class="side after">
+<h3><span><span class="tag">After:</span> <code>on_write_done</code></span><small><a href="https://github.com/promeo/simplybare/blob/main/samples/bare-tty/binding.cc#L76-L79">binding.cc</a> · 4 lines shown</small></h3>
+<div class="code"><div class="ln"><span class="no">76</span><code>  <span class="k">static</span> <span class="k">void</span></code></div>
+<div class="ln"><span class="no">77</span><code>  on_write_done(uv_write_t *req, <span class="k">int</span> status) {</code></div>
+<div class="ln mark"><span class="no">78</span><code>    static_cast&lt;tty *&gt;(req-&gt;data)-&gt;on_write.call(sb::uv::status{status});</code><span class="note">all of it</span></div>
+<div class="ln"><span class="no">79</span><code>  }</code></div></div>
+</div>
+</div>
+
+<h2>The read callback</h2>
+<div class="pair">
+<div class="side before">
+<h3><span><span class="tag">Before:</span> <code>bare_tty__on_read</code></span><small><a href="https://github.com/holepunchto/bare-tty/blob/5bffc635b86c137a2a2ac6ec2e297eb3e9bb8bc6/binding.c#L74-L127">binding.c</a> · 54 lines shown</small></h3>
+<div class="code"><div class="ln"><span class="no">74</span><code><span class="k">static</span> <span class="k">void</span></code></div>
+<div class="ln"><span class="no">75</span><code>bare_tty__on_read(uv_stream_t *stream, <span class="k">ssize_t</span> nread, <span class="k">const</span> uv_buf_t *buf) {</code></div>
+<div class="ln"><span class="no">76</span><code>  <span class="k">if</span> (nread == UV_EOF) nread = 0;</code></div>
+<div class="ln"><span class="no">77</span><code>  <span class="k">else</span> <span class="k">if</span> (nread == 0) <span class="k">return</span>;</code></div>
+<div class="ln"><span class="no">78</span><code> </code></div>
+<div class="ln"><span class="no">79</span><code>  <span class="k">int</span> err;</code></div>
+<div class="ln"><span class="no">80</span><code> </code></div>
+<div class="ln"><span class="no">81</span><code>  bare_tty_t *tty = (bare_tty_t *) stream;</code></div>
+<div class="ln"><span class="no">82</span><code> </code></div>
+<div class="ln mark"><span class="no">83</span><code>  <span class="k">if</span> (tty-&gt;exiting) <span class="k">return</span>;</code><span class="note">teardown check</span></div>
+<div class="ln"><span class="no">84</span><code> </code></div>
+<div class="ln"><span class="no">85</span><code>  js_env_t *env = tty-&gt;env;</code></div>
+<div class="ln"><span class="no">86</span><code> </code></div>
+<div class="ln"><span class="no">87</span><code>  js_handle_scope_t *scope;</code></div>
+<div class="ln mark"><span class="no">88</span><code>  err = js_open_handle_scope(env, &amp;scope);</code><span class="note">handle scope</span></div>
+<div class="ln"><span class="no">89</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">90</span><code> </code></div>
+<div class="ln"><span class="no">91</span><code>  js_value_t *ctx;</code></div>
+<div class="ln mark"><span class="no">92</span><code>  err = js_get_reference_value(env, tty-&gt;ctx, &amp;ctx);</code></div>
+<div class="ln"><span class="no">93</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">94</span><code> </code></div>
+<div class="ln"><span class="no">95</span><code>  js_value_t *on_read;</code></div>
+<div class="ln mark"><span class="no">96</span><code>  err = js_get_reference_value(env, tty-&gt;on_read, &amp;on_read);</code></div>
+<div class="ln"><span class="no">97</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">98</span><code> </code></div>
+<div class="ln"><span class="no">99</span><code>  js_value_t *argv[2];</code></div>
+<div class="ln"><span class="no">100</span><code> </code></div>
+<div class="ln"><span class="no">101</span><code>  <span class="k">if</span> (nread &lt; 0) {</code></div>
+<div class="ln"><span class="no">102</span><code>    js_value_t *code;</code></div>
+<div class="ln mark"><span class="no">103</span><code>    err = js_create_string_utf8(env, (utf8_t *) uv_err_name(nread), -1, &amp;code);</code></div>
+<div class="ln"><span class="no">104</span><code>    assert(err == 0);</code></div>
+<div class="ln"><span class="no">105</span><code> </code></div>
+<div class="ln"><span class="no">106</span><code>    js_value_t *message;</code></div>
+<div class="ln mark"><span class="no">107</span><code>    err = js_create_string_utf8(env, (utf8_t *) uv_strerror(nread), -1, &amp;message);</code></div>
+<div class="ln"><span class="no">108</span><code>    assert(err == 0);</code></div>
+<div class="ln"><span class="no">109</span><code> </code></div>
+<div class="ln mark"><span class="no">110</span><code>    err = js_create_error(env, code, message, &amp;argv[0]);</code><span class="note">error object</span></div>
+<div class="ln"><span class="no">111</span><code>    assert(err == 0);</code></div>
+<div class="ln"><span class="no">112</span><code> </code></div>
+<div class="ln mark"><span class="no">113</span><code>    err = js_create_int32(env, 0, &amp;argv[1]);</code></div>
+<div class="ln"><span class="no">114</span><code>    assert(err == 0);</code></div>
+<div class="ln"><span class="no">115</span><code>  } <span class="k">else</span> {</code></div>
+<div class="ln mark"><span class="no">116</span><code>    err = js_get_null(env, &amp;argv[0]);</code></div>
+<div class="ln"><span class="no">117</span><code>    assert(err == 0);</code></div>
+<div class="ln"><span class="no">118</span><code> </code></div>
+<div class="ln mark"><span class="no">119</span><code>    err = js_create_int32(env, nread, &amp;argv[1]);</code></div>
+<div class="ln"><span class="no">120</span><code>    assert(err == 0);</code></div>
+<div class="ln"><span class="no">121</span><code>  }</code></div>
+<div class="ln"><span class="no">122</span><code> </code></div>
+<div class="ln mark"><span class="no">123</span><code>  js_call_function(env, ctx, on_read, 2, argv, <span class="k">NULL</span>);</code><span class="note">the call</span></div>
+<div class="ln"><span class="no">124</span><code> </code></div>
+<div class="ln mark"><span class="no">125</span><code>  err = js_close_handle_scope(env, scope);</code></div>
+<div class="ln"><span class="no">126</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">127</span><code>}</code></div></div>
+</div>
+<div class="side after">
+<h3><span><span class="tag">After:</span> <code>on_read_done</code></span><small><a href="https://github.com/promeo/simplybare/blob/main/samples/bare-tty/binding.cc#L65-L74">binding.cc</a> · 10 lines shown</small></h3>
+<div class="code"><div class="ln"><span class="no">65</span><code>  <span class="k">static</span> <span class="k">void</span></code></div>
+<div class="ln"><span class="no">66</span><code>  on_read_done(uv_stream_t *stream, <span class="k">ssize_t</span> nread, <span class="k">const</span> uv_buf_t *) {</code></div>
+<div class="ln"><span class="no">67</span><code>    <span class="k">if</span> (nread == UV_EOF) nread = 0;</code></div>
+<div class="ln"><span class="no">68</span><code>    <span class="k">else</span> <span class="k">if</span> (nread == 0) <span class="k">return</span>;</code></div>
+<div class="ln"><span class="no">69</span><code> </code></div>
+<div class="ln"><span class="no">70</span><code>    <span class="k">auto</span> *self = static_cast&lt;tty *&gt;(stream-&gt;data);</code></div>
+<div class="ln"><span class="no">71</span><code> </code></div>
+<div class="ln mark"><span class="no">72</span><code>    <span class="k">if</span> (nread &lt; 0) self-&gt;on_read.call(sb::uv::status{<span class="k">int</span>(nread)}, 0);</code><span class="note">status → Error with its code</span></div>
+<div class="ln mark"><span class="no">73</span><code>    <span class="k">else</span> self-&gt;on_read.call(sb::uv::status{0}, <span class="k">int32_t</span>(nread));</code></div>
+<div class="ln"><span class="no">74</span><code>  }</code></div></div>
+</div>
+</div>
+
+<h2>Holding the references, and letting go</h2>
+<div class="pair">
+<div class="side before">
+<h3><span><span class="tag">Before:</span> references created in <code>init</code>, deleted in <code>on_close</code></span><small><a href="https://github.com/holepunchto/bare-tty/blob/5bffc635b86c137a2a2ac6ec2e297eb3e9bb8bc6/binding.c#L246-L256">binding.c</a> · 33 lines shown</small></h3>
+<div class="code"><div class="ln"><span class="no">15</span><code> </code></div>
+<div class="ln"><span class="no">16</span><code>  js_env_t *env;</code></div>
+<div class="ln mark"><span class="no">17</span><code>  js_ref_t *ctx;</code></div>
+<div class="ln mark"><span class="no">18</span><code>  js_ref_t *on_write;</code></div>
+<div class="ln mark"><span class="no">19</span><code>  js_ref_t *on_read;</code></div>
+<div class="ln mark"><span class="no">20</span><code>  js_ref_t *on_close;</code></div>
+<div class="ln"><span class="no">21</span><code> </code></div>
+<div class="ln"><span class="no">22</span><code>  <span class="k">bool</span> closing;</code></div>
+<div class="ln"><span class="no">23</span><code>  <span class="k">bool</span> exiting;</code></div>
+<div class="ln"><span class="no">24</span><code> </code></div>
+<div class="ln"><span class="no">25</span><code>  js_deferred_teardown_t *teardown;</code></div>
+<div class="gap">⋯</div>
+<div class="ln mark"><span class="no">246</span><code>  err = js_create_reference(env, argv[2], 1, &amp;tty-&gt;ctx);</code><span class="note">four references</span></div>
+<div class="ln"><span class="no">247</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">248</span><code> </code></div>
+<div class="ln mark"><span class="no">249</span><code>  err = js_create_reference(env, argv[3], 1, &amp;tty-&gt;on_write);</code></div>
+<div class="ln"><span class="no">250</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">251</span><code> </code></div>
+<div class="ln mark"><span class="no">252</span><code>  err = js_create_reference(env, argv[4], 1, &amp;tty-&gt;on_read);</code></div>
+<div class="ln"><span class="no">253</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">254</span><code> </code></div>
+<div class="ln mark"><span class="no">255</span><code>  err = js_create_reference(env, argv[5], 1, &amp;tty-&gt;on_close);</code></div>
+<div class="ln"><span class="no">256</span><code>  assert(err == 0);</code></div>
+<div class="gap">⋯</div>
+<div class="ln mark"><span class="no">151</span><code>  err = js_delete_reference(env, tty-&gt;on_write);</code><span class="note">deleted by hand</span></div>
+<div class="ln"><span class="no">152</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">153</span><code> </code></div>
+<div class="ln mark"><span class="no">154</span><code>  err = js_delete_reference(env, tty-&gt;on_read);</code></div>
+<div class="ln"><span class="no">155</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">156</span><code> </code></div>
+<div class="ln mark"><span class="no">157</span><code>  err = js_delete_reference(env, tty-&gt;on_close);</code></div>
+<div class="ln"><span class="no">158</span><code>  assert(err == 0);</code></div>
+<div class="ln"><span class="no">159</span><code> </code></div>
+<div class="ln mark"><span class="no">160</span><code>  err = js_delete_reference(env, tty-&gt;ctx);</code></div>
+<div class="ln"><span class="no">161</span><code>  assert(err == 0);</code></div></div>
+</div>
+<div class="side after">
+<h3><span><span class="tag">After:</span> slots on the resource, bound once</span><small><a href="https://github.com/promeo/simplybare/blob/main/samples/bare-tty/binding.cc#L26-L36">binding.cc</a> · 16 lines shown</small></h3>
+<div class="code"><div class="ln"><span class="no">26</span><code>  <span class="c">// The stream object and its _onwrite / _onread / _onclose, held until the close completes.</span></code></div>
+<div class="ln mark"><span class="no">27</span><code>  sb::loop_callback&lt;sb::uv::status&gt; on_write{this};</code><span class="note">released by the close</span></div>
+<div class="ln mark"><span class="no">28</span><code>  sb::loop_callback&lt;sb::uv::status, <span class="k">int32_t</span>&gt; on_read{this};</code></div>
+<div class="ln mark"><span class="no">29</span><code>  sb::loop_callback&lt;&gt; on_close{this};</code></div>
+<div class="ln"><span class="no">30</span><code> </code></div>
+<div class="ln"><span class="no">31</span><code>  <span class="k">using</span> on_write_fn = <span class="k">decltype</span>(on_write)::function_type;</code></div>
+<div class="ln"><span class="no">32</span><code>  <span class="k">using</span> on_read_fn = <span class="k">decltype</span>(on_read)::function_type;</code></div>
+<div class="ln"><span class="no">33</span><code>  <span class="k">using</span> on_close_fn = <span class="k">decltype</span>(on_close)::function_type;</code></div>
+<div class="ln"><span class="no">34</span><code> </code></div>
+<div class="ln"><span class="no">35</span><code>  <span class="c">// The JS buffer libuv reads into, held as long as reads can happen.</span></code></div>
+<div class="ln mark"><span class="no">36</span><code>  sb::loop_ref&lt;js_typedarray_t&lt;uint8_t&gt;&gt; read_buffer{this};</code></div>
+<div class="gap">⋯</div>
+<div class="ln mark"><span class="no">105</span><code>    self-&gt;read_buffer.bind(env, buffer);</code></div>
+<div class="ln"><span class="no">106</span><code> </code></div>
+<div class="ln mark"><span class="no">107</span><code>    self-&gt;on_write.bind(env, ctx, on_write);</code><span class="note">this + method</span></div>
+<div class="ln mark"><span class="no">108</span><code>    self-&gt;on_read.bind(env, ctx, on_read);</code></div>
+<div class="ln mark"><span class="no">109</span><code>    self-&gt;on_close.bind(env, ctx, on_close);</code></div></div>
+</div>
+</div>
+
+<h2>What moved into the library</h2>
+<div class="tablewrap"><table class="changes">
+<tr><th>What has to be right</th><th>Before</th><th>After</th></tr>
+<tr><td>Keep the object and the method alive</td><td>four <code>js_ref_t *</code>, created and deleted by hand</td><td>slots on the resource; the close releases them, also during teardown</td></tr>
+<tr><td>Right <code>this</code>, handle scope</td><td>written out in each callback</td><td><code>call()</code> does both</td></tr>
+<tr><td>libuv status as a JS value</td><td>string code, string message, <code>js_create_error</code>, in each callback</td><td><code>sb::uv::status</code>: <code>null</code> or an <code>Error</code> with its code</td></tr>
+<tr><td>Silent during teardown</td><td>an <code>exiting</code> flag checked in each callback</td><td>checked by <code>call()</code></td></tr>
+<tr><td>Never call JS for an object whose construction failed</td><td>(not a case in bare-tty's init)</td><td>checked by <code>call()</code>: only resources that reached JS</td></tr>
+<tr><td>Exceptions</td><td>result of <code>js_call_function</code> ignored</td><td>a JS throw or failed conversion is reported as uncaught; nothing unwinds into libuv</td></tr>
+</table></div>
+
+<h3>Still the addon's job</h3>
+<p class="yours">Deciding which libuv events map to which JS method, and when a call means the last one (<code>onclose</code>
+uses <code>call_and_reset</code>). And calling only from loop callbacks: a callback a library fires synchronously inside an
+export must queue its event for a later turn.</p>
+
+</main>
+<footer>
+The “before” excerpts are from <a href="https://github.com/holepunchto/bare-tty">bare-tty</a>’s <code>binding.c</code> at
+commit <a href="https://github.com/holepunchto/bare-tty/blob/5bffc635b86c137a2a2ac6ec2e297eb3e9bb8bc6/binding.c">5bffc63</a>, Copyright 2023 Holepunch Inc, licensed under the Apache License 2.0. The “after”
+excerpts are from SimplyBare’s <a href="https://github.com/promeo/simplybare/blob/main/samples/bare-tty/binding.cc"><code>samples/bare-tty/binding.cc</code></a>.
+Line numbers are the files’ own.
+</footer>
+</body>
+</html>

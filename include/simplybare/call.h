@@ -79,7 +79,9 @@ invoke_boundary(js_env_t *env, BodyFn &&body) {
 
 // Flexible callable dispatcher allowing `getter`, `setter`, and `method` callables to omit
 // `js_env_t *` when they only need `(handle, args...)`, or accept `(env, handle, args...)`
-// when constructing JS objects/wrappers on `env`.
+// when constructing JS objects/wrappers on `env`. A callable that needs more of the resource
+// than its handle (a write request, a buffer next to it) takes the wrapper itself:
+// `(env, wrapper &, args...)` or `(wrapper &, args...)`.
 template <typename Wrapper, typename Fn, typename... Args>
 inline decltype(auto)
 invoke_with_handle(js_env_t *env, Wrapper *self, Fn &&fn, Args &&...args) {
@@ -88,10 +90,14 @@ invoke_with_handle(js_env_t *env, Wrapper *self, Fn &&fn, Args &&...args) {
     return std::invoke(std::forward<Fn>(fn), env, self->handle, std::forward<Args>(args)...);
   } else if constexpr (std::invocable<Fn, handle_t &, Args...>) {
     return std::invoke(std::forward<Fn>(fn), self->handle, std::forward<Args>(args)...);
+  } else if constexpr (std::invocable<Fn, js_env_t *, Wrapper &, Args...>) {
+    return std::invoke(std::forward<Fn>(fn), env, *self, std::forward<Args>(args)...);
+  } else if constexpr (std::invocable<Fn, Wrapper &, Args...>) {
+    return std::invoke(std::forward<Fn>(fn), *self, std::forward<Args>(args)...);
   } else {
     static_assert(
       sizeof...(Args) == 0 && std::invocable<Fn>,
-      "Callable must accept (env, handle, args...), (handle, args...), or ()"
+      "Callable must accept (env, handle, args...), (handle, args...), (env, wrapper, args...), (wrapper, args...), or ()"
     );
     return std::invoke(std::forward<Fn>(fn));
   }
@@ -232,6 +238,30 @@ inline js_external_t<Derived>
 init_closable(js_env_t *env, MakeHandleFn &&make_handle, InitFn &&init) {
   return call<ExceptionPolicy>(env, [&]() -> js_external_t<Derived> {
     auto *self = new Derived(std::forward<MakeHandleFn>(make_handle)());
+    try {
+      std::forward<InitFn>(init)(self);
+    } catch (...) {
+      self->close();
+      self->release();
+      throw;
+    }
+    js_external_t<Derived> out;
+    Derived::adopt_to_external(env, self, out);
+    return out;
+  });
+}
+
+// In-place variant for handles that must not move once initialized (a libuv handle is linked
+// into its loop by address): default-constructs `Derived`, then `init(self)` initializes
+// `self->handle` where it lives and calls `self->arm(env)` as soon as the native init call has
+// succeeded. If `init` throws, `self->close()` closes the handle only if it was armed
+// (asynchronously when `Derived` has `close_handle_async`) and `self->release()` drops the
+// caller's hold; any bound `sb::loop_ref` / `sb::loop_callback` slots are released either way.
+template <typename Derived, typename ExceptionPolicy = default_exception_policy, typename InitFn>
+inline js_external_t<Derived>
+init_closable(js_env_t *env, InitFn &&init) {
+  return call<ExceptionPolicy>(env, [&]() -> js_external_t<Derived> {
+    auto *self = new Derived();
     try {
       std::forward<InitFn>(init)(self);
     } catch (...) {
